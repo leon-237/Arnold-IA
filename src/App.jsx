@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { AuthGate, PricingPanel } from "./Billing.jsx";
 import { authHeaders } from "./supabase.js";
+import { DEMO_MODE, demoAnalysis } from "./demo.js";
 
 // ============================================================
 // ARNOLD FOOTBALL AI v5 — SÉCURISÉ + ROBUSTE
@@ -396,6 +397,10 @@ function monthName(m) {
 
 // ── API Call (SÉCURISÉ) ───────────────────────────────────────
 async function callArnold(messages, system) {
+  if (DEMO_MODE) {
+    await new Promise((r) => setTimeout(r, 1200));
+    return demoAnalysis(messages[messages.length - 1]?.content);
+  }
   const MAX_RETRIES = 3;
   const RETRY_DELAYS = [3000, 8000, 15000]; // 3s, 8s, 15s
 
@@ -1902,7 +1907,14 @@ function LiveClock() {
   const mm = now.getMinutes().toString().padStart(2, "0");
   const ss = now.getSeconds().toString().padStart(2, "0");
   return (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "flex-end",
+        whiteSpace: "nowrap",
+      }}
+    >
       <span
         style={{
           fontSize: 9.5,
@@ -2527,8 +2539,10 @@ Terrain : ${m.fieldSize} | Gardien : ${m.goalkeeper ? "Oui IA" : "Non"} | Corner
       {/* Header */}
       <header
         style={{
-          height: 52,
-          padding: "0 16px",
+          minHeight: 52,
+          padding: "6px 16px",
+          gap: 8,
+          flexWrap: "wrap",
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
@@ -2614,7 +2628,15 @@ Terrain : ${m.fieldSize} | Gardien : ${m.goalkeeper ? "Oui IA" : "Non"} | Corner
 
       {/* Tabs */}
       <div
-        style={{ display: "flex", borderBottom: `1px solid ${C.bdr}`, padding: "0 16px", gap: 2 }}
+        style={{
+          display: "flex",
+          borderBottom: `1px solid ${C.bdr}`,
+          padding: "0 16px",
+          gap: 2,
+          overflowX: "auto",
+          flexShrink: 0,
+          scrollbarWidth: "none",
+        }}
       >
         {[
           ["chat", "💬 Analyse"],
@@ -3757,8 +3779,24 @@ Terrain : ${m.fieldSize} | Gardien : ${m.goalkeeper ? "Oui IA" : "Non"} | Corner
 
 export default function App() {
   return (
-    <AuthGate>
-      <ArnoldApp />
-    </AuthGate>
+    <>
+      {DEMO_MODE && (
+        <div
+          style={{
+            background: "#3b2a00",
+            color: "#fbbf24",
+            fontSize: 11,
+            textAlign: "center",
+            padding: "4px 8px",
+            fontFamily: "'DM Mono', monospace",
+          }}
+        >
+          MODE DÉMO · résultats fictifs, aucune connexion ni clé API
+        </div>
+      )}
+      <AuthGate>
+        <ArnoldApp />
+      </AuthGate>
+    </>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase, authHeaders } from "./supabase.js";
+import { DEMO_MODE } from "./demo.js";
 
 const C = {
   bg: "#070B0D",
@@ -62,6 +63,7 @@ export function AuthGate({ children }) {
     };
   }, []);
 
+  if (DEMO_MODE) return children;
   if (!supabase) {
     return (
       <div style={{ padding: 40, color: C.red, fontFamily: mono, fontSize: 12 }}>
@@ -151,6 +153,7 @@ export function PricingPanel() {
   const [busy, setBusy] = useState(false);
 
   const loadStatus = async () => {
+    if (DEMO_MODE) return null;
     try {
       const res = await fetch("/api/me", { headers: await authHeaders() });
       if (!res.ok) return null;
