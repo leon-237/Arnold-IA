@@ -59,8 +59,9 @@ export function demoAnalysis(userText) {
 
   const xG1 = avg(1.4, 2.6),
     xG2 = avg(1.1, 2.2);
-  const s1 = Math.round(xG1),
-    s2 = Math.round(xG2);
+  const goals = (xg) => Math.min(5, Math.max(0, Math.round(xg + (r() - 0.5) * 2)));
+  const s1 = goals(xG1),
+    s2 = goals(xG2);
   const pW1 = Math.round(35 + r() * 30),
     pD = Math.round(18 + r() * 8);
   const pW2 = Math.max(5, 100 - pW1 - pD);
