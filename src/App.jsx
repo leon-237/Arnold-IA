@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import Paywall, { getLicence } from "./Paywall.jsx";
 
 // ============================================================
 // ARNOLD FOOTBALL AI v5 — SÉCURISÉ + ROBUSTE
@@ -334,7 +335,8 @@ async function callArnold(messages, system, mode) {
       const res = await fetch(API, {
         method: "POST",
         headers: {
-          "Content-Type": "application/json"
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${getLicence()}`
         },
         // Le serveur impose modèle, tokens et absence d'outils : seul le mode FC est accepté.
         body: JSON.stringify({ kind: "fc-prediction", mode, system, messages })
@@ -350,6 +352,11 @@ async function callArnold(messages, system, mode) {
           continue;
         }
         throw new Error(`⏳ API Anthropic surchargée. Réessaie dans 1-2 minutes.`);
+      }
+      if (res.status === 402) {
+        const e = new Error("Abonnement requis pour analyser un match.");
+        e.code = "NEED_SUB";
+        throw e;
       }
       if (res.status === 429) {
         const quotaData = await res.json().catch(() => ({}));
@@ -377,7 +384,7 @@ async function callArnold(messages, system, mode) {
 
     } catch (err) {
       // Ne pas retry sur les erreurs d'auth ou de syntaxe
-      if (err.message.includes("Clé API") || err.message.includes("401") || err.message.includes("400")) {
+      if (err.code === "NEED_SUB" || err.message.includes("Clé API") || err.message.includes("401") || err.message.includes("400")) {
         throw err;
       }
       if (attempt === MAX_RETRIES) {
@@ -1053,6 +1060,7 @@ export default function App() {
   const [msgs, setMsgs] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [paywall, setPaywall] = useState(false);
   const [agent, setAgent] = useState("arnold");
   const [fcMode, setFcMode] = useState("FC26_5v5");
   const [fcT1, setFcT1] = useState("");
@@ -1123,6 +1131,7 @@ export default function App() {
       }
       setMsgs(prev => [...prev.filter(m => m.role !== "typing"), { role: "assistant", content: raw, parsed }]);
     } catch (err) {
+      if (err.code === "NEED_SUB") setPaywall(true);
       const errorMsg = err.message || "Erreur inconnue lors de l'appel à l'IA";
       setMsgs(prev => [...prev.filter(m => m.role !== "typing"), { role: "assistant", content: "", parsed: { type: "chat", message: `⚠️ ${errorMsg}` } }]);
     } finally {
@@ -1153,6 +1162,7 @@ Terrain : ${m.fieldSize} | Gardien : ${m.goalkeeper ? "Oui IA" : "Non"} | Corner
 
   return (
     <div style={{ minHeight: "100vh", background: C.bg, color: C.t, fontFamily: "'Barlow Condensed', sans-serif", display: "flex", flexDirection: "column" }}>
+      <Paywall open={paywall} onClose={() => setPaywall(false)} onActivated={() => setPaywall(false)} />
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@300;400;600;700;800;900&family=DM+Mono:ital,wght@0,300;0,400;0,500&family=Crimson+Pro:ital,wght@0,400;1,300;1,400&display=swap');
         *{box-sizing:border-box;margin:0;padding:0}
