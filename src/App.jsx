@@ -325,7 +325,7 @@ function monthName(m) {
 }
 
 // ── API Call (SÉCURISÉ) ───────────────────────────────────────
-async function callArnold(messages, system) {
+async function callArnold(messages, system, mode) {
   const MAX_RETRIES = 3;
   const RETRY_DELAYS = [3000, 8000, 15000]; // 3s, 8s, 15s
 
@@ -336,17 +336,13 @@ async function callArnold(messages, system) {
         headers: {
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({
-          model: "claude-haiku-4-5-20251001",
-          max_tokens: 4000,
-          system,
-          tools: [{ type: "web_search_20250305", name: "web_search" }],
-          messages
-        })
+        // Le serveur impose modèle, tokens et absence d'outils : seul le mode FC est accepté.
+        body: JSON.stringify({ kind: "fc-prediction", mode, system, messages })
       });
 
-      // Si surchargé (529) ou rate limit (429) → retry automatique
-      if (res.status === 529 || res.status === 429) {
+      // Surcharge Anthropic (529) → retry automatique. Un 429 vient du quota
+      // serveur : inutile de réessayer.
+      if (res.status === 529) {
         if (attempt < MAX_RETRIES) {
           const delay = RETRY_DELAYS[attempt];
           console.warn(`⏳ API surchargée — tentative ${attempt + 1}/${MAX_RETRIES}, attente ${delay/1000}s...`);
@@ -354,6 +350,10 @@ async function callArnold(messages, system) {
           continue;
         }
         throw new Error(`⏳ API Anthropic surchargée. Réessaie dans 1-2 minutes.`);
+      }
+      if (res.status === 429) {
+        const quotaData = await res.json().catch(() => ({}));
+        throw new Error(quotaData.error || "Limite d'analyses atteinte pour aujourd'hui.");
       }
 
       if (!res.ok) {
@@ -1095,19 +1095,27 @@ export default function App() {
   }, []);
 
 
-  const send = useCallback(async (override) => {
+  const send = useCallback(async (override, opts) => {
     const text = override || input.trim();
     if (!text || loading) return;
+
+    // Seules les analyses FC passent par l'IA (coût maîtrisé).
+    if (!opts?.fc) {
+      setInput("");
+      setMsgs(prev => [...prev, { role: "user", content: text, parsed: { type: "chat", message: text } },
+        { role: "assistant", content: "", parsed: { type: "chat", message: "⚠️ Les analyses IA sont réservées aux matchs FC." } }]);
+      return;
+    }
 
     setInput("");
     setMsgs(prev => [...prev, { role: "user", content: text, parsed: { type: "chat", message: text } }, { role: "typing" }]);
     setLoading(true);
     try {
       const system = buildSystem(adminPrompts, agent);
-      const hist = [...msgs.filter(m => (m.role === "user" || m.role === "assistant") && m.content).map(m => ({ role: m.role, content: m.content })), { role: "user", content: text }];
-      const raw = await callArnold(hist, system);
+      // Un seul message : pas d'historique renvoyé (économie de tokens).
+      const raw = await callArnold([{ role: "user", content: text }], system, opts.mode);
       const parsed = parseJSON(raw);
-      if (tab === "fc" && fcT1 && fcT2 && parsed?.prediction) {
+      if (fcT1 && fcT2 && parsed?.prediction) {
         const newEntry = { t1: fcT1, t2: fcT2, s1: parsed.prediction.score1 ?? 0, s2: parsed.prediction.score2 ?? 0, id: Date.now() };
         setFcHist(prev => ({ ...prev, [fcMode]: [...prev[fcMode], newEntry] }));
         setFcLastPred({ score1: parsed.prediction.score1, score2: parsed.prediction.score2, t1: fcT1, t2: fcT2, mode: fcMode, entryId: newEntry.id });
@@ -1120,7 +1128,7 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [input, loading, adminPrompts, agent, tab, fcT1, fcT2, fcMode, msgs]);
+  }, [input, loading, adminPrompts, agent, fcT1, fcT2, fcMode, msgs]);
 
 
 
@@ -1135,7 +1143,7 @@ Mode : ${fcMode} | ${m.notes} | Style : ${m.style}
 Terrain : ${m.fieldSize} | Gardien : ${m.goalkeeper ? "Oui IA" : "Non"} | Corners : ${m.corners ? "Oui" : "Non"}
 ⚠️ Pas de web search sur la forme FC (jeu vidéo). meta.mode = "${fcMode}". JSON strict.`;
     setTab("chat");
-    setTimeout(() => send(p), 80);
+    setTimeout(() => send(p, { fc: true, mode: fcMode }), 80);
   };
 
   const C = { bg: "#070B0D", surf: "#0d1114", bdr: "#192022", acc: "#00D4AA", t: "#C8D4D0", muted: "#2a3838" };
